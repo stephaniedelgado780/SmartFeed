@@ -1,0 +1,17 @@
+# macOS
+.DS_Store
+
+# Build files
+build/
+.pio/
+*.bin
+*.elf
+*.hex
+
+# Private credentials
+secrets.h
+credentials.h
+.env
+
+# Editor settings
+.vscode/
