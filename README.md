@@ -16,6 +16,11 @@ schedule for my cat while attending university.
 - Input normalization and validation
 - Invalid state transition handling
 - Simulated dispensing and fault recovery
+- Non-blocking automated feeding cycles using millis()
+- Time-based state transitions
+- Interruptible feeding operations
+- Duplicate feeding prevention
+- Serial input length validation
 
 ### Planned
 - Stepper motor control
@@ -55,16 +60,13 @@ operations and prevent invalid state transitions.
 stateDiagram-v2
     [*] --> IDLE
     IDLE --> DISPENSING : FEED
-    IDLE --> VERIFYING : VERIFY
-    DISPENSING --> VERIFYING : VERIFY
-    VERIFYING --> VERIFYING : VERIFY
-    VERIFYING --> IDLE : SUCCESS
+    DISPENSING --> VERIFYING : 3000 ms elapsed
+    VERIFYING --> IDLE : 2000 ms elapsed
     DISPENSING --> ERROR : JAM
     VERIFYING --> ERROR : JAM
     ERROR --> IDLE : RESET
     DISPENSING --> IDLE : RESET
     VERIFYING --> IDLE : RESET
-    IDLE --> IDLE : RESET
 ```
 
 ## State Indicators
@@ -81,8 +83,6 @@ stateDiagram-v2
 | Command | Function |
 |---------|----------|
 | FEED | Initiate a simulated feeding cycle |
-| VERIFY | Enter verification state |
-| SUCCESS | Confirm simulated delivery |
 | JAM | Simulate a dispensing failure |
 | RESET | Return to idle state |
 | STATUS | Display the current system state |
@@ -105,7 +105,7 @@ stateDiagram-v2
 - [x] RGB hardware abstraction
 - [x] Command processing
 - [x] State transition validation
-- [ ] Non-blocking feeding simulation
+- [x] Non-blocking feeding simulation
 - [ ] Weight sensor integration
 - [ ] Motor control
 - [ ] Mechanical assembly
@@ -118,3 +118,17 @@ stateDiagram-v2
 Currently in the firmware prototyping phase. Feeding operations
 and mechanical failures are simulated through serial commands.
 Physical food dispensing has not yet been implemented.
+
+## Firmware Testing
+
+The following tests were performed manually using the
+Arduino Serial Monitor and onboard RGB LED.
+
+| Test Case | Expected Behavior | Result |
+|-----------|-------------------|--------|
+| Normal feeding | Complete cycle in 5 seconds | PASS |
+| Jam interruption | Enter persistent error state | PASS |
+| Duplicate feeding | Reject additional feed request | PASS |
+| Status request | Preserve active feeding cycle | PASS |
+| Manual reset | Cancel active feeding cycle | PASS |
+| Invalid input | Reject command without interruption | PASS |

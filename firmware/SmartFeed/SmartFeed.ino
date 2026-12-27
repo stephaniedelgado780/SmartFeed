@@ -1,4 +1,6 @@
 #define RGB_PIN 38
+#define DISPENSE_TIME 3000UL
+#define VERIFY_TIME 2000UL
 
 enum FeederState {
     IDLE,
@@ -8,6 +10,8 @@ enum FeederState {
 };
 
 FeederState currentState = IDLE;
+
+unsigned long stateStartTime = 0;
 
 void setColor(int red, int green, int blue) {
     rgbLedWrite(RGB_PIN, green, red, blue);
@@ -57,6 +61,17 @@ void printStatus() {
     }
 }
 
+void changeState(FeederState newState) {
+
+    currentState = newState;
+
+    stateStartTime = millis();
+
+    updateLED();
+
+    printStatus();
+}
+
 void processCommand(String command) {
 
     if (command == "STATUS") {
@@ -65,34 +80,57 @@ void processCommand(String command) {
     }
 
     if (command == "FEED" && currentState == IDLE) {
-        currentState = DISPENSING;
-    }
-
-    else if (command == "VERIFY" && currentState != ERROR) {
-        currentState = VERIFYING;
-    }
-
-    else if (command == "SUCCESS" && currentState == VERIFYING) {
-        currentState = IDLE;
+        changeState(DISPENSING);
     }
 
     else if (command == "JAM" &&
-            (currentState == DISPENSING || currentState == VERIFYING)) {
-        currentState = ERROR;
+            (currentState == DISPENSING ||
+             currentState == VERIFYING)) {
+
+        changeState(ERROR);
     }
 
     else if (command == "RESET") {
-        currentState = IDLE;
+        changeState(IDLE);
     }
 
     else {
         Serial.println("Invalid command or state transition");
         printStatus();
-        return;
     }
+}
 
-    updateLED();
-    printStatus();
+void updateFeeder() {
+
+    unsigned long currentTime = millis();
+
+    unsigned long elapsedTime = currentTime - stateStartTime;
+
+    switch (currentState) {
+
+        case IDLE:
+            break;
+
+        case DISPENSING:
+
+            if (elapsedTime >= DISPENSE_TIME) {
+                changeState(VERIFYING);
+            }
+
+            break;
+
+        case VERIFYING:
+
+            if (elapsedTime >= VERIFY_TIME) {
+                Serial.println("Simulated feeding completed successfully!");
+                changeState(IDLE);
+            }
+
+            break;
+
+        case ERROR:
+            break;
+    }
 }
 
 void setup() {
@@ -104,16 +142,46 @@ void setup() {
 
 void loop() {
 
-    if (Serial.available() > 0) {
+    static String command = "";
+    static bool overflow = false;
 
-        String command = Serial.readStringUntil('\n');
+    while (Serial.available() > 0) {
 
-        command.trim();
-        command.toUpperCase();
+        char input = Serial.read();
 
-        Serial.print("Command received: ");
-        Serial.println(command);
+        if (input == '\n') {
 
-        processCommand(command);
+            if (overflow) {
+                Serial.println("Command too long");
+            }
+
+            else {
+                command.trim();
+                command.toUpperCase();
+
+                if (command.length() > 0) {
+                    Serial.print("Command received: ");
+                    Serial.println(command);
+
+                    processCommand(command);
+                }
+            }
+
+            command = "";
+            overflow = false;
+        }
+
+        else if (input != '\r') {
+
+            if (command.length() < 50) {
+                command += input;
+            }
+
+            else {
+                overflow = true;
+            }
+        }
     }
+
+    updateFeeder();
 }
