@@ -2,6 +2,10 @@
 #define DISPENSE_TIME 3000UL
 #define VERIFY_TIME 2000UL
 
+#define TARGET_WEIGHT 20.0
+#define PORTION_WEIGHT 5.0
+#define MAX_ATTEMPTS 6
+
 enum FeederState {
     IDLE,
     DISPENSING,
@@ -12,6 +16,20 @@ enum FeederState {
 FeederState currentState = IDLE;
 
 unsigned long stateStartTime = 0;
+
+float bowlWeight = 5.0;
+float startingWeight = 0.0;
+float dispensedWeight = 0.0;
+
+int attempts = 0;
+
+float readWeight() {
+    return bowlWeight;
+}
+
+void rotateMotor() {
+    bowlWeight += PORTION_WEIGHT;
+}
 
 void setColor(int red, int green, int blue) {
     rgbLedWrite(RGB_PIN, green, red, blue);
@@ -80,6 +98,17 @@ void processCommand(String command) {
     }
 
     if (command == "FEED" && currentState == IDLE) {
+
+        startingWeight = readWeight();
+        dispensedWeight = 0.0;
+        attempts = 0;
+
+        Serial.print("Starting weight: ");
+        Serial.println(startingWeight);
+
+        Serial.print("Target portion: ");
+        Serial.println(TARGET_WEIGHT);
+
         changeState(DISPENSING);
     }
 
@@ -114,6 +143,13 @@ void updateFeeder() {
         case DISPENSING:
 
             if (elapsedTime >= DISPENSE_TIME) {
+
+                rotateMotor();
+                attempts++;
+
+                Serial.print("Attempt: ");
+                Serial.println(attempts);
+
                 changeState(VERIFYING);
             }
 
@@ -122,8 +158,26 @@ void updateFeeder() {
         case VERIFYING:
 
             if (elapsedTime >= VERIFY_TIME) {
-                Serial.println("Simulated feeding completed successfully!");
-                changeState(IDLE);
+
+                dispensedWeight = readWeight() - startingWeight;
+
+                Serial.print("Dispensed: ");
+                Serial.print(dispensedWeight);
+                Serial.println(" g");
+
+                if (dispensedWeight >= TARGET_WEIGHT) {
+                    Serial.println("Successful feeding!");
+                    changeState(IDLE);
+                }
+
+                else if (attempts >= MAX_ATTEMPTS) {
+                    Serial.println("ERROR: Maximum attempts reached.");
+                    changeState(ERROR);
+                }
+
+                else {
+                    changeState(DISPENSING);
+                }
             }
 
             break;
